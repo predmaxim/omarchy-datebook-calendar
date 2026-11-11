@@ -78,7 +78,7 @@ other thing. Letters go by the key, not the layout.
 | Ctrl+Enter | join the meeting: the one picked, else the one Enter would start on |
 | Alt+Enter | open that event on the web |
 | Ctrl+R | sync now |
-| Ctrl+, | Settings (also the gear in the header): ↑/↓ rows, Enter opens/runs/toggles, Esc back. The rows: clock format, time zone, first day of week, then a switch per calendar |
+| Ctrl+, | Settings (also the gear in the header): ↑/↓ rows, Enter opens/runs/toggles, Esc back. The rows: clock format, time zone, then a switch per calendar. Weeks always start on Monday |
 | Tab, Shift+Tab | the next / previous panel on the bar |
 | Esc | close |
 

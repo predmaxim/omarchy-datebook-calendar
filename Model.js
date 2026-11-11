@@ -171,17 +171,6 @@ function normalizedWeekStart(value, fallback) {
   return fallbackStart === null ? 1 : fallbackStart
 }
 
-function weekStartSettingName(index) {
-  return WEEKDAY_NAMES[normalizedWeekStart(index, 1)]
-}
-
-// The toggle flips between the two conventions people actually switch
-// between. A calendar configured to any other start (Saturday, say) is
-// shown as-is and lands on Monday the first time it is toggled.
-function toggledWeekStart(index) {
-  return normalizedWeekStart(index, 1) === 1 ? 0 : 1
-}
-
 function weekdayOrder(weekStart) {
   var start = normalizedWeekStart(weekStart, 1)
   var out = []
@@ -867,8 +856,6 @@ if (typeof module !== "undefined") {
     dateKey: dateKey,
     keyForDate: keyForDate,
     normalizedWeekStart: normalizedWeekStart,
-    weekStartSettingName: weekStartSettingName,
-    toggledWeekStart: toggledWeekStart,
     weekdayOrder: weekdayOrder,
     isoWeek: isoWeek,
     dayOfYear: dayOfYear,

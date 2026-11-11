@@ -62,11 +62,8 @@ Panel {
   readonly property int lifeDonePercent: Model.lifeProgressPercent(age, lifeExpectancy)
   property bool editingLife: false
 
-  // Unset falls through to the locale's own first day, so a fresh install
-  // starts out matching the rest of the desktop rather than a hardcoded
-  // convention. Clicking the grid's "W" heading writes the choice back to
-  // shell.json.
-  readonly property int weekStart: Model.normalizedWeekStart(setting("weekStartDay", null), labelLocale.firstDayOfWeek)
+  // Weeks start on Monday (1 in Date.getDay() numbering), always: no setting for it.
+  readonly property int weekStart: 1
   // Text in the system's language (LC_MESSAGES), dates in its format locale
   // (LC_TIME), as the rest of the desktop splits them. A language without a
   // table in I18n.js shows in English.
@@ -74,7 +71,6 @@ Panel {
   readonly property string language: I18n.textLanguage(env)
   readonly property var tr: I18n.translator(language)
   readonly property var labelLocale: Qt.locale(I18n.formatLocaleName(env))
-  readonly property string nextWeekStartLabel: labelLocale.dayName(Model.toggledWeekStart(weekStart), Locale.LongFormat)
   readonly property var weekdays: Model.weekdayOrder(weekStart)
   readonly property var weeks: Model.monthGrid(viewYear, viewMonth, weekStart, todayKey)
 
@@ -553,12 +549,6 @@ Panel {
       root.bar.shell.updateEntryInline(root.moduleName, entry)
   }
 
-  function setWeekStart(day) {
-    var next = Model.normalizedWeekStart(day, root.weekStart)
-    if (next === root.weekStart) return
-    persistSettings({ weekStartDay: Model.weekStartSettingName(next) })
-  }
-
   function startEditingLife() {
     root.editingLife = true
     Qt.callLater(function() {
@@ -607,8 +597,7 @@ Panel {
   }
 
   // ---- Settings view (the header's gear, S, or IPC `settings`): clock
-  //      format, time zone, first day of the week, then the calendars —
-  //      one switch each, by account.
+  //      format and time zone, then the calendars — one switch each, by account.
   property bool settingsOpen: false
   property Item formatDropdown: null
   property int settingsCursor: -1
@@ -626,22 +615,17 @@ Panel {
   }
   readonly property var calendarRows: root.eventIndex ? (root.eventIndex.calendarList || []) : []
   function moveSetting(dy) {
-    settingsCursor = settingsCursor < 0 ? 0 : Math.max(0, Math.min(2 + root.calendarRows.length, settingsCursor + dy))
+    settingsCursor = settingsCursor < 0 ? 0 : Math.max(0, Math.min(1 + root.calendarRows.length, settingsCursor + dy))
   }
   function activateSetting(i) {
     if (i === 0) { if (root.formatDropdown) root.formatDropdown.open() }
     else if (i === 1) { root.close(); if (root.bar) root.bar.run("omarchy-menu-timezone") }
-    else if (i === 2) root.toggleWeekStart()
-    else if (root.calendarRows[i - 3]) root.toggleCalendar(root.calendarRows[i - 3])
+    else if (root.calendarRows[i - 2]) root.toggleCalendar(root.calendarRows[i - 2])
   }
   Process {
     id: zoneProc
     command: ["timedatectl", "show", "-p", "Timezone", "--value"]
     stdout: StdioCollector { onStreamFinished: root.timeZone = this.text.trim() }
-  }
-
-  function toggleWeekStart() {
-    setWeekStart(Model.toggledWeekStart(root.weekStart))
   }
 
   // English short day names, matching the rest of the interface.
@@ -738,7 +722,7 @@ Panel {
         }
 
         Repeater {
-          model: [root.tr("Clock format"), root.tr("Time zone"), root.tr("First day of week")]
+          model: [root.tr("Clock format"), root.tr("Time zone")]
 
           CursorSurface {
             id: settingRow
@@ -789,7 +773,7 @@ Panel {
               anchors.right: parent.right
               anchors.rightMargin: Style.spacing.controlPaddingX
               anchors.verticalCenter: parent.verticalCenter
-              text: settingRow.index === 1 ? root.timeZone : root.labelLocale.dayName(root.weekStart, Locale.LongFormat)
+              text: root.timeZone
               color: root.contentForeground
               font.family: root.contentFontFamily
               font.pixelSize: Style.font.body
@@ -821,15 +805,15 @@ Panel {
               id: calSurface
               width: parent.width
               height: Style.spacing.controlHeight + Style.spacing.xs * 2
-              hasCursor: root.settingsCursor === 3 + calRow.index
+              hasCursor: root.settingsCursor === 2 + calRow.index
               foreground: root.contentForeground
 
               MouseArea {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onPositionChanged: root.settingsCursor = 3 + calRow.index
-                onClicked: root.activateSetting(3 + calRow.index)
+                onPositionChanged: root.settingsCursor = 2 + calRow.index
+                onClicked: root.activateSetting(2 + calRow.index)
               }
 
               Rectangle {
@@ -1282,43 +1266,18 @@ Panel {
                 id: headerRow
                 spacing: root.cellSpacing
 
-                // The week-number heading doubles as the week-start toggle.
-                // It is the one control in the panel whose meaning is not
-                // self-evident, so it carries a tooltip naming the day the
-                // click will switch to.
-                Rectangle {
+                // The week-number heading.
+                Text {
                   width: root.weekColumnWidth
                   height: Style.space(16)
-                  radius: Style.cornerRadius
-                  color: weekStartMouse.containsMouse
-                    ? Style.hoverFillFor(root.contentForeground, Color.accent)
-                    : "transparent"
-
-                  Text {
-                    anchors.centerIn: parent
-                    text: "W"
-                    color: weekStartMouse.containsMouse
-                      ? Style.hoverStateColor(root.contentForeground, Color.accent)
-                      : Qt.darker(root.contentForeground, 1.9)
-                    font.family: root.contentFontFamily
-                    font.pixelSize: Style.font.caption
-                    font.letterSpacing: 1
-                    font.bold: true
-                  }
-
-                  MouseArea {
-                    id: weekStartMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.toggleWeekStart()
-                  }
-
-                  PanelToolTip {
-                    visible: weekStartMouse.containsMouse
-                    text: root.tr("Start weeks on %1", root.nextWeekStartLabel)
-                    fontFamily: root.contentFontFamily
-                  }
+                  horizontalAlignment: Text.AlignHCenter
+                  verticalAlignment: Text.AlignVCenter
+                  text: "W"
+                  color: Qt.darker(root.contentForeground, 1.9)
+                  font.family: root.contentFontFamily
+                  font.pixelSize: Style.font.caption
+                  font.letterSpacing: 1
+                  font.bold: true
                 }
 
                 Item {
