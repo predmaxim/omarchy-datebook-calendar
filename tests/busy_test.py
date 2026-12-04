@@ -12,6 +12,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 CTL = os.path.join(HERE, "..", "scripts", "calendar-ctl")
 sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
+from omcal import files  # noqa: E402
 from omcal.busy import busy  # noqa: E402
 from omcal.model import parse_instant  # noqa: E402
 
@@ -140,13 +141,42 @@ class Cli(unittest.TestCase):
         p = self.ctl({"events": []}, "2026-12-05T00:00:00Z", "2026-12-06T00:00:00Z")
         self.assertEqual((p.returncode, json.loads(p.stdout)["busy"]), (0, []), p.stderr)
 
-    def test_cli_unsafe_events_file_stays_exit_1(self):
+    def unsafe(self, make):
+        """The CLI's answer when events.json is made unsafe or unreadable by make(path)."""
         with tempfile.TemporaryDirectory() as home:
             os.makedirs(os.path.join(home, "predmaxim.datebook"))
+            make(os.path.join(home, "predmaxim.datebook", "events.json"), home)
+            return subprocess.run([sys.executable, "-B", CTL, "busy", "2026-12-05T00:00:00Z", "2026-12-06T00:00:00Z"],
+                                  text=True, capture_output=True, env=dict(os.environ, XDG_CACHE_HOME=home))
+
+    def assertShortFailure(self, p):
+        self.assertEqual((p.returncode, p.stdout), (1, ""), p.stderr)
+        self.assertNotIn("Traceback", p.stderr)
+        self.assertEqual(len(p.stderr.strip().splitlines()), 1, p.stderr)
+        self.assertTrue(p.stderr.startswith("calendar-ctl: "), p.stderr)
+
+    def test_cli_symlinked_events_file(self):
+        def make(path, home):
             target = os.path.join(home, "target.json")
             with open(target, "w") as f:
                 f.write('{"events": []}')
-            os.symlink(target, os.path.join(home, "predmaxim.datebook", "events.json"))
-            p = subprocess.run([sys.executable, "-B", CTL, "busy", "2026-12-05T00:00:00Z", "2026-12-06T00:00:00Z"],
-                               text=True, capture_output=True, env=dict(os.environ, XDG_CACHE_HOME=home))
-        self.assertEqual((p.returncode, p.stdout), (1, ""))
+            os.symlink(target, path)
+        p = self.unsafe(make)
+        self.assertShortFailure(p)
+        self.assertIn("is a symlink", p.stderr)
+
+    def test_cli_oversized_events_file(self):
+        def make(path, home):
+            with open(path, "wb") as f:
+                f.truncate(files.MAX_FILE + 1)
+        p = self.unsafe(make)
+        self.assertShortFailure(p)
+        self.assertIn("is larger than", p.stderr)
+
+    @unittest.skipIf(os.geteuid() == 0, "root reads any file")
+    def test_cli_unreadable_events_file(self):
+        def make(path, home):
+            with open(path, "w") as f:
+                f.write('{"events": []}')
+            os.chmod(path, 0)
+        self.assertShortFailure(self.unsafe(make))

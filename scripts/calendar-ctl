@@ -211,5 +211,5 @@ def main(argv):
 if __name__ == "__main__":
     try:
         main(sys.argv)
-    except (AuthError, HttpError, RuntimeError) as e:
+    except (AuthError, HttpError, RuntimeError, OSError) as e:   # OSError: UnsafePath, permissions, a full disk
         die(str(e))

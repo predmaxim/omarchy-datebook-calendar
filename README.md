@@ -108,7 +108,7 @@ copy. Exit codes:
 | Code | Meaning |
 |---|---|
 | 0 | the JSON above is on stdout |
-| 1 | any other failure, with the reason on stderr: a bad time, a window where `<from>` is not before `<to>`, or an `events.json` that is a symlink or not a regular file, over 64 MiB, or not readable (permissions) |
+| 1 | any other failure, with one line `calendar-ctl: <reason>` on stderr: a bad time, a window where `<from>` is not before `<to>`, or an `events.json` that is a symlink or not a regular file, over 64 MiB, or not readable (permissions) |
 | 3 | no events yet: `events.json` is missing, is not valid JSON, or is not an object with an `events` list (run `calendar-ctl sync` first) |
 
 Optional settings in the widget's entry in `shell.json`: `"format"` (the date
