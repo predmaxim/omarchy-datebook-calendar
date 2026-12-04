@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 import unittest
+from datetime import datetime, timedelta
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
@@ -216,13 +217,16 @@ class Sync(unittest.TestCase):
     """A changed calendar is read whole by the sync, dropping what's gone."""
 
     def test_changed_calendar_replaces_its_events(self):
-        from caldav_fixtures import ALLDAY
+        # The fixture's days sit inside the sync window, which is measured from today.
+        today = datetime.strptime(sync.window_now()[0], "%Y-%m-%d")
+        allday = ALLDAY.replace("20261010", (today + timedelta(days=1)).strftime("%Y%m%d")) \
+                       .replace("20261012", (today + timedelta(days=3)).strftime("%Y%m%d"))
         with tempfile.TemporaryDirectory() as d, \
                 mock.patch.object(sync, "CACHE", d), \
                 mock.patch.object(auth, "caldav_access", return_value=TOK), \
                 mock.patch.object(auth, "hidden_calendars", return_value={}), \
                 mock.patch.object(caldav, "calendars", return_value=[CAL]), \
-                mock.patch.object(caldav, "request", reported(("/c/a.ics", '"e3"', ALLDAY))):
+                mock.patch.object(caldav, "request", reported(("/c/a.ics", '"e3"', allday))):
             stale = "Y/%s/gone.ics" % CAL["id"]
             sync.write_private(os.path.join(d, "state-Y.json"), {
                 "windowDay": sync.window_now()[0],
