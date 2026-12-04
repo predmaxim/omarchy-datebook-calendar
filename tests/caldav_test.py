@@ -12,7 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 from omcal import auth, caldav, sync  # noqa: E402
-from caldav_fixtures import (ALLDAY, CAL, EXPANDED, HOME, HOME_SET, OUTLOOK_ZONE, PRINCIPAL,  # noqa: E402
+from caldav_fixtures import (ALLDAY, ALLDAY_AT, CAL, EXPANDED, HOME, HOME_SET, OUTLOOK_ZONE, PRINCIPAL,  # noqa: E402
                              SERIES, SINGLE, TOK, FakeServer, etags, report)
 
 
@@ -219,8 +219,8 @@ class Sync(unittest.TestCase):
     def test_changed_calendar_replaces_its_events(self):
         # The fixture's days sit inside the sync window, which is measured from today.
         today = datetime.strptime(sync.window_now()[0], "%Y-%m-%d")
-        allday = ALLDAY.replace("20261010", (today + timedelta(days=1)).strftime("%Y%m%d")) \
-                       .replace("20261012", (today + timedelta(days=3)).strftime("%Y%m%d"))
+        allday = ALLDAY_AT % {"start": (today + timedelta(days=1)).strftime("%Y%m%d"),
+                              "end": (today + timedelta(days=3)).strftime("%Y%m%d")}
         with tempfile.TemporaryDirectory() as d, \
                 mock.patch.object(sync, "CACHE", d), \
                 mock.patch.object(auth, "caldav_access", return_value=TOK), \

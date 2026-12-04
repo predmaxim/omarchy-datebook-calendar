@@ -92,8 +92,8 @@ class Cli(unittest.TestCase):
             if cache_events is not None:
                 d = os.path.join(home, "predmaxim.datebook")
                 os.makedirs(d)
-                with open(os.path.join(d, "events.json"), "w") as f:
-                    json.dump(cache_events, f)
+                with open(os.path.join(d, "events.json"), "wb") as f:
+                    f.write(cache_events if isinstance(cache_events, bytes) else json.dumps(cache_events).encode())
             return subprocess.run([sys.executable, "-B", CTL, "busy", *args], text=True,
                                   capture_output=True, env=dict(os.environ, XDG_CACHE_HOME=home))
 
@@ -128,7 +128,24 @@ class Cli(unittest.TestCase):
             self.assertIn("calendar-ctl: ", p.stderr)
             self.assertNotIn("Traceback", p.stderr)
 
-    def test_cli_unreadable_events_file(self):
-        for bad in ([], "x", {"events": "x"}):
+    def test_cli_corrupt_cache_is_no_events_yet(self):
+        for bad in ([], "x", {}, b"not json{"):
             p = self.ctl(bad, "2026-12-05T00:00:00Z", "2026-12-06T00:00:00Z")
+            self.assertEqual((p.returncode, p.stdout), (3, ""), bad)
+            self.assertIn("no events yet: run calendar-ctl sync first", p.stderr, bad)
             self.assertNotIn("Traceback", p.stderr, bad)
+
+    def test_cli_events_that_are_not_a_list_count_as_none(self):
+        p = self.ctl({"events": "x"}, "2026-12-05T00:00:00Z", "2026-12-06T00:00:00Z")
+        self.assertEqual((p.returncode, json.loads(p.stdout)["busy"]), (0, []), p.stderr)
+
+    def test_cli_unsafe_events_file_stays_exit_1(self):
+        with tempfile.TemporaryDirectory() as home:
+            os.makedirs(os.path.join(home, "predmaxim.datebook"))
+            target = os.path.join(home, "target.json")
+            with open(target, "w") as f:
+                f.write('{"events": []}')
+            os.symlink(target, os.path.join(home, "predmaxim.datebook", "events.json"))
+            p = subprocess.run([sys.executable, "-B", CTL, "busy", "2026-12-05T00:00:00Z", "2026-12-06T00:00:00Z"],
+                               text=True, capture_output=True, env=dict(os.environ, XDG_CACHE_HOME=home))
+        self.assertEqual((p.returncode, p.stdout), (1, ""))
