@@ -98,6 +98,12 @@ Sync runs every 3 minutes and when you open the calendar; `calendar-ctl sync`
 runs it by hand. Calendars are switched on and off in Settings (or `calendar-ctl choose` in a terminal);
 hidden calendars aren't downloaded.
 
+For other programs: `calendar-ctl busy <from> <to>` (ISO 8601 with a zone, e.g.
+`2026-12-05T00:00:00Z`) prints `{"generatedAt": …, "busy": [{"start", "end"}, …]}`
+as JSON: busy time in UTC inside the window, merged and sorted, no titles. Free,
+declined, cancelled and all-day events don't count; hidden calendars aren't in
+it. It reads the last sync's copy and exits 1 with a message if there is none.
+
 Optional settings in the widget's entry in `shell.json`: `"format"` (the date
 on the bar; 12/24-hour carries into the calendar; right click on the bar walks
 the presets, among them "Thursday, 19:17", "5 November, 19:17" and

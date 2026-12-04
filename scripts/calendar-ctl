@@ -12,6 +12,7 @@
     calendar-ctl hide|show <account> <number, name or id>
     calendar-ctl remove <name>
     calendar-ctl respond <uid> accept|tentative|decline [--series]
+    calendar-ctl busy <from> <to>     # busy intervals as JSON, no titles; times as ISO 8601 with a zone
 
 Read only, but for one write: respond answers an invitation (a uid is as in
 events.json). Events are never created, edited or deleted from here.
@@ -143,6 +144,23 @@ def cmd_choose(show, acc, which):
     sync.main(["sync", "--quiet"])
 
 
+def cmd_busy(frm, to):
+    import json
+    from omcal import busy, model, sync
+    try:
+        window = [model.parse_instant(t) for t in (frm, to)]
+    except ValueError as e:
+        die("bad time (want ISO 8601 with a zone, e.g. 2026-12-05T00:00:00Z): %s" % e)
+    d = sync.read_json(os.path.join(sync.CACHE, "events.json"), {})
+    if not d or not isinstance(d, dict):
+        die("no events yet: run calendar-ctl sync first")
+    events = d.get("events")
+    spans = busy.busy(events if isinstance(events, list) else [], *window)
+    print(json.dumps({"generatedAt": d.get("generatedAt"),
+                      "busy": [{"start": model.utc_iso(a), "end": model.utc_iso(b)} for a, b in spans]},
+                     separators=(",", ":")))
+
+
 def main(argv):
     if len(argv) < 2 or argv[1] in ("-h", "--help"):
         print(__doc__.strip())
@@ -174,6 +192,8 @@ def main(argv):
         edit.respond(args[0], args[1], series=bool(args[2:]))
         print("Answered %s." % args[1])
         sync.main(["sync", "--quiet"])
+    elif cmd == "busy" and len(args) == 2:
+        cmd_busy(*args)
     elif cmd == "remove" and len(args) == 1:
         save_accounts([a for a in load_accounts() if a["name"] != args[0]])
         secret_clear(args[0])

@@ -1,0 +1,109 @@
+"""calendar-ctl busy: the busy intervals for a window, from synthetic events.
+
+    python3 -B -m unittest discover -s tests -p '*_test.py'
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CTL = os.path.join(HERE, "..", "scripts", "calendar-ctl")
+sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
+from omcal.busy import busy  # noqa: E402
+from omcal.model import parse_instant  # noqa: E402
+
+
+def ev(start, end, **kw):
+    e = {"uid": "a/c/" + start, "account": "a", "calendar": "c", "title": "x", "allDay": False,
+         "start": start, "end": end, "response": "accepted", "status": "confirmed", "busy": True}
+    e.update(kw)
+    return e
+
+
+def run(events, frm="2026-12-05T00:00:00Z", to="2026-12-06T00:00:00Z"):
+    return [(a.strftime("%H:%M"), b.strftime("%H:%M")) for a, b in
+            busy(events, parse_instant(frm), parse_instant(to))]
+
+
+class Busy(unittest.TestCase):
+    def test_skips_free_declined_allday_cancelled(self):
+        events = [ev("2026-12-05T10:00:00Z", "2026-12-05T11:00:00Z", busy=False),
+                  ev("2026-12-05T12:00:00Z", "2026-12-05T13:00:00Z", response="declined"),
+                  ev("2026-12-05", "2026-12-06", allDay=True),
+                  ev("2026-12-05T14:00:00Z", "2026-12-05T15:00:00Z", status="cancelled"),
+                  ev("2026-12-05T16:00:00Z", "2026-12-05T17:00:00Z", response="tentative")]
+        self.assertEqual(run(events), [("16:00", "17:00")])
+
+    def test_merges_overlaps_and_clips(self):
+        events = [ev("2026-12-05T10:30:00Z", "2026-12-05T12:00:00Z"),
+                  ev("2026-12-05T10:00:00Z", "2026-12-05T11:00:00Z"),
+                  ev("2026-12-04T23:00:00Z", "2026-12-05T01:00:00Z"),
+                  ev("2026-12-05T23:00:00Z", "2026-12-06T02:00:00Z")]
+        self.assertEqual(run(events), [("00:00", "01:00"), ("10:00", "12:00"), ("23:00", "00:00")])
+
+    def test_touching_events_merge(self):
+        events = [ev("2026-12-05T10:00:00Z", "2026-12-05T11:00:00Z"),
+                  ev("2026-12-05T11:00:00Z", "2026-12-05T12:00:00Z")]
+        self.assertEqual(run(events), [("10:00", "12:00")])
+
+    def test_outside_empty_and_inverted_windows(self):
+        events = [ev("2026-12-07T10:00:00Z", "2026-12-07T11:00:00Z")]
+        self.assertEqual(run(events), [])
+        events = [ev("2026-12-05T10:00:00Z", "2026-12-05T11:00:00Z")]
+        self.assertEqual(run(events, to="2026-12-05T00:00:00Z"), [])
+        self.assertEqual(run(events, frm="2026-12-06T00:00:00Z", to="2026-12-05T00:00:00Z"), [])
+
+    def test_odd_events_are_skipped_not_fatal(self):
+        events = [None, "x", {}, {"start": "2026-12-05T10:00:00Z"},
+                  ev("garbage", "2026-12-05T11:00:00Z"),
+                  ev("2026-12-05T10:00:00Z", "2026-12-05T10:00:00Z"),
+                  ev("2026-12-05T11:00:00Z", "2026-12-05T10:00:00Z"),
+                  {"start": "2026-12-05T08:00:00Z", "end": "2026-12-05T09:00:00Z"}]
+        self.assertEqual(run(events), [("08:00", "09:00")])
+
+    def test_zone_offsets(self):
+        events = [ev("2026-12-05T10:00:00Z", "2026-12-05T11:00:00Z")]
+        self.assertEqual(run(events, frm="2026-12-05T13:00:00+03:00", to="2026-12-05T15:00:00+03:00"),
+                         [("10:00", "11:00")])
+
+
+class Cli(unittest.TestCase):
+    def ctl(self, cache_events, *args):
+        with tempfile.TemporaryDirectory() as home:
+            if cache_events is not None:
+                d = os.path.join(home, "predmaxim.datebook")
+                os.makedirs(d)
+                with open(os.path.join(d, "events.json"), "w") as f:
+                    json.dump(cache_events, f)
+            return subprocess.run([sys.executable, "-B", CTL, "busy", *args], text=True,
+                                  capture_output=True, env=dict(os.environ, XDG_CACHE_HOME=home))
+
+    def test_cli_prints_json(self):
+        p = self.ctl({"generatedAt": "2026-12-05T08:00:00Z",
+                      "events": [ev("2026-12-05T10:00:00Z", "2026-12-05T11:00:00Z"),
+                                 ev("2026-12-05T10:30:00Z", "2026-12-05T12:00:00Z")]},
+                     "2026-12-05T00:00:00Z", "2026-12-06T00:00:00Z")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(json.loads(p.stdout), {"generatedAt": "2026-12-05T08:00:00Z", "busy": [
+            {"start": "2026-12-05T10:00:00Z", "end": "2026-12-05T12:00:00Z"}]})
+
+    def test_cli_no_events_file(self):
+        p = self.ctl(None, "2026-12-05T00:00:00Z", "2026-12-06T00:00:00Z")
+        self.assertEqual((p.returncode, p.stdout), (1, ""))
+        self.assertIn("no events yet: run calendar-ctl sync first", p.stderr)
+
+    def test_cli_bad_arguments(self):
+        for args in (("tomorrow", "2026-12-06T00:00:00Z"), ("2026-12-05T00:00:00Z", "2026-12-06"),
+                     ("2026-12-05T00:00:00", "2026-12-06T00:00:00Z")):
+            p = self.ctl({"events": []}, *args)
+            self.assertEqual((p.returncode, p.stdout), (1, ""), args)
+            self.assertIn("calendar-ctl: ", p.stderr)
+            self.assertNotIn("Traceback", p.stderr)
+
+    def test_cli_unreadable_events_file(self):
+        for bad in ([], "x", {"events": "x"}):
+            p = self.ctl(bad, "2026-12-05T00:00:00Z", "2026-12-06T00:00:00Z")
+            self.assertNotIn("Traceback", p.stderr, bad)
