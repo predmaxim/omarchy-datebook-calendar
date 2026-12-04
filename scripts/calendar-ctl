@@ -158,10 +158,10 @@ def cmd_busy(frm, to):
     if window[0] >= window[1]:
         die("the window is empty: <from> must be before <to>")
     d = sync.read_json(os.path.join(sync.CACHE, "events.json"), {})
-    if not d or not isinstance(d, dict):
+    events = d.get("events") if isinstance(d, dict) else None
+    if not isinstance(events, list):
         die("no events yet: run calendar-ctl sync first", NO_EVENTS_YET)
-    events = d.get("events")
-    spans = busy.busy(events if isinstance(events, list) else [], *window)
+    spans = busy.busy(events, *window)
     print(json.dumps({"generatedAt": d.get("generatedAt"),
                       "busy": [{"start": model.utc_iso(a), "end": model.utc_iso(b)} for a, b in spans]},
                      separators=(",", ":")))

@@ -129,14 +129,15 @@ class Cli(unittest.TestCase):
             self.assertNotIn("Traceback", p.stderr)
 
     def test_cli_corrupt_cache_is_no_events_yet(self):
-        for bad in ([], "x", {}, b"not json{"):
+        for bad in ([], "x", {}, {"generatedAt": "2026-12-05T08:00:00Z"}, {"events": "x"}, {"events": None},
+                    b"not json{"):
             p = self.ctl(bad, "2026-12-05T00:00:00Z", "2026-12-06T00:00:00Z")
             self.assertEqual((p.returncode, p.stdout), (3, ""), bad)
             self.assertIn("no events yet: run calendar-ctl sync first", p.stderr, bad)
             self.assertNotIn("Traceback", p.stderr, bad)
 
-    def test_cli_events_that_are_not_a_list_count_as_none(self):
-        p = self.ctl({"events": "x"}, "2026-12-05T00:00:00Z", "2026-12-06T00:00:00Z")
+    def test_cli_empty_events_list_is_free_time(self):
+        p = self.ctl({"events": []}, "2026-12-05T00:00:00Z", "2026-12-06T00:00:00Z")
         self.assertEqual((p.returncode, json.loads(p.stdout)["busy"]), (0, []), p.stderr)
 
     def test_cli_unsafe_events_file_stays_exit_1(self):
