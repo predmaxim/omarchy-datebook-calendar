@@ -13,6 +13,7 @@
     calendar-ctl remove <name>
     calendar-ctl respond <uid> accept|tentative|decline [--series]
     calendar-ctl busy <from> <to>     # busy intervals as JSON, no titles; times as ISO 8601 with a zone
+                                      # exit 0 ok, 3 no events yet (run sync), 1 any other failure
 
 Read only, but for one write: respond answers an invitation (a uid is as in
 events.json). Events are never created, edited or deleted from here.
@@ -34,6 +35,9 @@ from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from omcal.auth import *  # noqa: E402,F401,F403
 from omcal.auth import AuthError, HttpError  # noqa: E402
+
+# Exit code of `busy` when there is no copy of the events to read; any other failure exits 1.
+NO_EVENTS_YET = 3
 
 # -------------------------------------------------------------- commands
 
@@ -151,9 +155,11 @@ def cmd_busy(frm, to):
         window = [model.parse_instant(t) for t in (frm, to)]
     except ValueError as e:
         die("bad time (want ISO 8601 with a zone, e.g. 2026-12-05T00:00:00Z): %s" % e)
+    if window[0] >= window[1]:
+        die("the window is empty: <from> must be before <to>")
     d = sync.read_json(os.path.join(sync.CACHE, "events.json"), {})
     if not d or not isinstance(d, dict):
-        die("no events yet: run calendar-ctl sync first")
+        die("no events yet: run calendar-ctl sync first", NO_EVENTS_YET)
     events = d.get("events")
     spans = busy.busy(events if isinstance(events, list) else [], *window)
     print(json.dumps({"generatedAt": d.get("generatedAt"),

@@ -43,9 +43,9 @@ GOOGLE_TOKEN = "https://oauth2.googleapis.com/token"
 GOOGLE_SCOPES = "openid email https://www.googleapis.com/auth/calendar"
 
 
-def die(msg):
+def die(msg, code=1):
     print("calendar-ctl: " + msg, file=sys.stderr)
-    sys.exit(1)
+    sys.exit(code)
 
 
 # ---------------------------------------------------------------- config

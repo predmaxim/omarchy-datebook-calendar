@@ -56,6 +56,22 @@ class Busy(unittest.TestCase):
         self.assertEqual(run(events, to="2026-12-05T00:00:00Z"), [])
         self.assertEqual(run(events, frm="2026-12-06T00:00:00Z", to="2026-12-05T00:00:00Z"), [])
 
+    def test_only_an_explicit_false_is_free(self):
+        missing = ev("2026-12-05T12:00:00Z", "2026-12-05T13:00:00Z")
+        del missing["busy"]
+        events = [ev("2026-12-05T10:00:00Z", "2026-12-05T11:00:00Z", busy=None), missing,
+                  ev("2026-12-05T14:00:00Z", "2026-12-05T15:00:00Z", busy=False)]
+        self.assertEqual(run(events), [("10:00", "11:00"), ("12:00", "13:00")])
+
+    def test_naive_datetimes_are_refused(self):
+        events = [ev("2026-12-05T10:00:00Z", "2026-12-05T11:00:00Z")]
+        aware = parse_instant("2026-12-06T00:00:00Z")
+        naive = aware.replace(tzinfo=None)
+        for evs in (events, []):
+            for frm, to in ((naive, aware), (parse_instant("2026-12-05T00:00:00Z"), naive)):
+                with self.assertRaises(ValueError):
+                    busy(evs, frm, to)
+
     def test_odd_events_are_skipped_not_fatal(self):
         events = [None, "x", {}, {"start": "2026-12-05T10:00:00Z"},
                   ev("garbage", "2026-12-05T11:00:00Z"),
@@ -92,8 +108,17 @@ class Cli(unittest.TestCase):
 
     def test_cli_no_events_file(self):
         p = self.ctl(None, "2026-12-05T00:00:00Z", "2026-12-06T00:00:00Z")
-        self.assertEqual((p.returncode, p.stdout), (1, ""))
+        self.assertEqual((p.returncode, p.stdout), (3, ""))
         self.assertIn("no events yet: run calendar-ctl sync first", p.stderr)
+
+    def test_cli_empty_or_inverted_window(self):
+        for args in (("2026-12-05T00:00:00Z", "2026-12-05T00:00:00Z"),
+                     ("2026-12-06T00:00:00Z", "2026-12-05T00:00:00Z"),
+                     ("2026-12-05T03:00:00+03:00", "2026-12-05T00:00:00Z")):
+            p = self.ctl({"events": []}, *args)
+            self.assertEqual((p.returncode, p.stdout), (1, ""), args)
+            self.assertIn("calendar-ctl: ", p.stderr)
+            self.assertNotIn("Traceback", p.stderr)
 
     def test_cli_bad_arguments(self):
         for args in (("tomorrow", "2026-12-06T00:00:00Z"), ("2026-12-05T00:00:00Z", "2026-12-06"),

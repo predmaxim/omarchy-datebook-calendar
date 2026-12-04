@@ -101,8 +101,15 @@ hidden calendars aren't downloaded.
 For other programs: `calendar-ctl busy <from> <to>` (ISO 8601 with a zone, e.g.
 `2026-12-05T00:00:00Z`) prints `{"generatedAt": …, "busy": [{"start", "end"}, …]}`
 as JSON: busy time in UTC inside the window, merged and sorted, no titles. Free,
-declined, cancelled and all-day events don't count; hidden calendars aren't in
-it. It reads the last sync's copy and exits 1 with a message if there is none.
+declined, cancelled and all-day events don't count; tentative ones, and events
+with no busy flag, do; hidden calendars aren't in it. It reads the last sync's
+copy. Exit codes:
+
+| Code | Meaning |
+|---|---|
+| 0 | the JSON above is on stdout |
+| 1 | any other failure, with a message on stderr: a bad time, a window where `<from>` is not before `<to>`, an unreadable file |
+| 3 | no events yet: there is no usable copy (run `calendar-ctl sync` first) |
 
 Optional settings in the widget's entry in `shell.json`: `"format"` (the date
 on the bar; 12/24-hour carries into the calendar; right click on the bar walks
